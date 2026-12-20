@@ -12,7 +12,7 @@
 - Production build: `npm run build`.
 
 ## Environment / tooling notes
-- Java: CI uses Temurin JDK 11 (`.github/workflows/scala.yml`). `README.adoc` notes compilation failures on Java 21+ and recommends 17.x; prefer 17.x if builds/tests fail on newer JDKs.
+- Java: CI uses Temurin JDK 25 (`.github/workflows/scala.yml`). `README.adoc` notes compilation failures on Java 21+ and recommends 17.x, but this repo currently builds/tests on JDK 25; prefer 17.x only if regressions appear.
 - Build uses `sbt-scalajs` + `sbt-scalajs-bundler` (`project/plugins.sbt`, `build.sbt`) and `@scala-js/vite-plugin-scalajs` (`vite.config.mjs`, `package.json`).
 - No scalafmt/scalafix/lint config is present; follow existing Scala style and license headers.
 
