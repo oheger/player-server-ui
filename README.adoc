@@ -9,6 +9,10 @@ Using the https://github.com/oheger/WifiControl[Wi-Fi Control] project, the UI c
 == Building and Running
 This section lists some useful commands that can be used during development and to create the production build.
 
+Before running the JavaScript tooling or the tests, install the npm dependencies once in the root folder of the repository:
+
+ $ npm install
+
 === Live changes during development
 The project uses the same setup as described in the https://www.scala-js.org/doc/tutorial/scalajs-vite.html[Getting started tutorial] for Scala.js. Hence, the commands listed there to launch a test server and to automatically recompile sources that have been changed can be used here as well.
 
@@ -27,7 +31,7 @@ again in the root of the repository. (Of course, this requires that SBT is insta
  ~fastLinkJS
 
 === Running tests
-Unfortunately, it is not possible to run unit tests from the IDE, since they need to be executed in a JavaScript environment the IDE is not aware of. However, the standard `test` tasks in SBT work correctly. For instance, to run a single test suite, use a command like:
+Unfortunately, it is not possible to run unit tests from the IDE, since they need to be executed in a JavaScript environment the IDE is not aware of. The tests run in Node.js with jsdom; `build.sbt` loads `test-jsdom-setup.cjs` to provide the DOM and jQuery. After `npm install`, the standard `test` tasks in SBT work correctly. For instance, to run a single test suite, use a command like:
 
  testOnly *DefaultUIModelSpec
 

@@ -14,31 +14,41 @@
  * limitations under the License.
  */
 
+import sbt.*
+import sbt.Keys.*
+import org.scalajs.linker.interface.{ModuleKind, ModuleSplitStyle}
+import org.scalajs.jsenv.nodejs.NodeJSEnv
+import org.scalajs.sbtplugin.ScalaJSPlugin.autoImport.*
+
 lazy val VersionLaminar = "17.2.1"
 lazy val VersionScala = "3.3.9"
 lazy val VersionScalaJsDom = "2.8.1"
 lazy val VersionSttp = "3.11.0"
 
 lazy val VersionJqueryFacade = "2.1"
-// Pinned for sbt-scalajs-bundler 0.21.1 jsdom runner compatibility (newer jsdom API breaks generated codeWithJSDOMContext.js).
-lazy val VersionJsDom = "22.1.0"
 lazy val VersionScalaTest = "3.2.20"
-lazy val VersionWebpack = "5.97.1"
 
 lazy val playerServerUi = project.in(file("."))
-  .enablePlugins(ScalaJSPlugin, ScalaJSBundlerPlugin)
+  .enablePlugins(ScalaJSPlugin)
   .settings(
     scalaVersion := VersionScala,
     scalaJSUseMainModuleInitializer := true,
-    libraryDependencies += "org.scala-js" %%% "scalajs-dom" % VersionScalaJsDom,
-    libraryDependencies += "com.raquo" %%% "laminar" % VersionLaminar,
-    libraryDependencies += "com.softwaremill.sttp.client3" %%% "core" % VersionSttp,
-    libraryDependencies += "com.softwaremill.sttp.client3" %%% "zio-json" % VersionSttp,
-    libraryDependencies += "org.scalatest" %%% "scalatest" % VersionScalaTest % Test,
-    libraryDependencies += "org.querki" %%% "jquery-facade" % VersionJqueryFacade % Test,
+    scalaJSLinkerConfig ~= {
+      _.withModuleKind(ModuleKind.ESModule)
+        .withModuleSplitStyle(ModuleSplitStyle.FewestModules)
+    },
+    libraryDependencies ++= Seq(
+      "org.scala-js" % "scalajs-dom_sjs1_3" % VersionScalaJsDom,
+      "com.raquo" % "laminar_sjs1_3" % VersionLaminar,
+      "com.softwaremill.sttp.client3" % "core_sjs1_3" % VersionSttp,
+      "com.softwaremill.sttp.client3" % "zio-json_sjs1_3" % VersionSttp,
+      "org.scalatest" % "scalatest_sjs1_3" % VersionScalaTest % Test,
+      "org.querki" % "jquery-facade_sjs1_3" % VersionJqueryFacade % Test,
+    ),
 
-    (Test / npmDependencies) += "jquery" -> "3.7.1",
-    (Test / requireJsDomEnv) := true,
-    (installJsdom / version) := VersionJsDom,
-    (webpack / version) := VersionWebpack,
+    Test / scalaJSLinkerConfig ~= { _.withModuleKind(ModuleKind.CommonJSModule) },
+    Test / jsEnv := Def.uncached {
+      val setup = (baseDirectory.value / "test-jsdom-setup.cjs").getAbsolutePath
+      new NodeJSEnv(NodeJSEnv.Config().withArgs(List("--require", setup)))
+    }
   )
