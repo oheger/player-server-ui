@@ -23,5 +23,7 @@ jobs:
         distribution: 'temurin'
         cache: 'sbt'
     - uses: sbt/setup-sbt@v1
+    - name: Install JS dependencies
+      run: npm ci
     - name: Run tests
       run: sbt test
