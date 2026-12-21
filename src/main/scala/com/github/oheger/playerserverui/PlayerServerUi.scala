@@ -238,11 +238,18 @@ object Main:
    * @param info the info text to be displayed
    * @return CSS styles to animate this text
    */
-  private def titleInfoStyle(info: String): String =
+  private[playerserverui] def titleInfoStyle(info: String): String =
+    // The keyframe moves the span by 100% of its own width. That width is the
+    // text width plus the 105% left padding (roughly one container width).
+    // Include this base offset in the duration so the pixel speed stays roughly
+    // constant for both short and long titles.
+    val ScrollSpeedCharsPerSecond = 10.0
+    val ContainerWidthCharEquivalent = 40
+    val durationSeconds = (info.length + ContainerWidthCharEquivalent) / ScrollSpeedCharsPerSecond
     s"""
        |display: inline-block;
        |padding-left: 105%;
-       |animation: title-info-marquee ${info.length / 5}s linear infinite;
+       |animation: title-info-marquee ${durationSeconds}s linear infinite;
        |""".stripMargin
 
   /**

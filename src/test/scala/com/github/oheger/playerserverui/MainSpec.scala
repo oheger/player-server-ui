@@ -277,6 +277,27 @@ class MainSpec extends AnyFlatSpec with Matchers:
     testDom(element): container =>
       $(container).find(s"div.title-info:contains('$TitleInfo')").length should be(1)
 
+  "titleInfoStyle" should "scale animation duration with text length" in :
+    val shortInfo = "ABC"
+    val longInfo = "A" * 200
+
+    val shortStyle = Main.titleInfoStyle(shortInfo)
+    val longStyle = Main.titleInfoStyle(longInfo)
+
+    val Duration = """animation:\s+title-info-marquee\s+([0-9.]+)s\s+linear\s+infinite;""".r
+    def extractDuration(style: String): Double =
+      Duration.findFirstMatchIn(style).map(_.group(1).toDouble)
+        .getOrElse(fail(s"No animation duration found in: $style"))
+
+    val shortDuration = extractDuration(shortStyle)
+    val longDuration = extractDuration(longStyle)
+
+    // Both durations include the same base offset (container width equivalent),
+    // so longer text gets a proportionally longer duration and similar speed.
+    longDuration should be > shortDuration
+    shortDuration should be > 4.0
+    (longDuration / shortDuration) should be < 6.0
+
   it should "display a replacement source" in :
     val replacementSource = DummyUIModel.DummyRadioSources.sources(5)
     val radioState = DummyUIModel.TestRadioPlaybackState.copy(replacementSource = Some(replacementSource))
