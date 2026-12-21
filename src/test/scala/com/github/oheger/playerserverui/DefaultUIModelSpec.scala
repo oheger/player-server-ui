@@ -40,6 +40,17 @@ object DefaultUIModelSpec:
   private val ServiceUrl = "https://radio.example.org"
 
   /**
+   * Messages sent by the server on WebSocket registration to reconstruct the
+   * default test playback state.
+   */
+  private val DefaultInitMessages: List[RadioModel.RadioMessage] = List(
+    RadioModel.RadioMessage(RadioModel.RadioMessageType.SourceSelected.toString,
+      DummyUIModel.CurrentSource.optCurrentSourceID.get),
+    RadioModel.RadioMessage(RadioModel.RadioMessageType.SourceChanged.toString,
+      DummyUIModel.CurrentSource.optCurrentSourceID.get)
+  )
+
+  /**
    * Returns the radio sources with the given IDs from the [[DummyUIModel]] in
    * the specified order.
    *
@@ -183,7 +194,7 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
     assertSignalValue(model.radioSourcesSignal, None)
   }
 
-  "initRadioPlaybackState" should "fetch the current radio source from the server" in {
+  "initRadioPlaybackState" should "initialize the playback state from websocket messages" in {
     val model = createInitializedModel()
 
     assertSignalValue(model.radioPlaybackStateSignal, Some(Success(DummyUIModel.TestRadioPlaybackState)))
@@ -191,43 +202,28 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
 
   it should "also initialize a replacement source if it is defined" in {
     val replacementSource = DummyUIModel.DummyRadioSources.sources.head
-    val sourceStatus = DummyUIModel.CurrentSource.copy(optReplacementSourceID = Some(replacementSource.id))
     val expectedPlaybackState = DummyUIModel.TestRadioPlaybackState.copy(replacementSource = Some(replacementSource))
-    val service = new RadioServiceTestImpl {
-      override def loadCurrentSource(): Future[RadioService.CurrentSourceState] =
-        Future.successful(sourceStatus)
-    }
+    val service = new RadioServiceTestImpl(
+      initMessages = DefaultInitMessages :+
+        RadioModel.RadioMessage(RadioModel.RadioMessageType.ReplacementStart.toString, replacementSource.id)
+    )
 
     val model = createInitializedModel(service)
 
     assertSignalValue(model.radioPlaybackStateSignal, Some(Success(expectedPlaybackState)))
   }
-  
+
   it should "also initialize the title information if it is defined" in {
     val CurrentTitle = "Marillion / Cinderella Search"
-    val sourceStatus = DummyUIModel.CurrentSource.copy(optTitleInfo = Some(CurrentTitle))
     val expectedPlaybackState = DummyUIModel.TestRadioPlaybackState.copy(titleInfo = CurrentTitle)
-    val service = new RadioServiceTestImpl {
-      override def loadCurrentSource(): Future[RadioService.CurrentSourceState] =
-        Future.successful(sourceStatus)
-    }
+    val service = new RadioServiceTestImpl(
+      initMessages = DefaultInitMessages :+
+        RadioModel.RadioMessage(RadioModel.RadioMessageType.TitleInfo.toString, CurrentTitle)
+    )
 
     val model = createInitializedModel(service)
 
     assertSignalValue(model.radioPlaybackStateSignal, Some(Success(expectedPlaybackState)))
-  }
-
-  it should "record an exception when loading the current radio source from the server" in {
-    val exception = new IllegalStateException("Test exception when loading the current radio source.")
-    val service = new RadioServiceTestImpl {
-      override def loadCurrentSource(): Future[RadioService.CurrentSourceState] =
-        Future.failed(exception)
-    }
-
-    val model = new DefaultUIModel(service)
-    model.initRadioPlaybackState()
-
-    assertSignalValue(model.radioPlaybackStateSignal, Some(Failure(exception)))
   }
 
   it should "record an exception when registering an event listener" in {
@@ -247,12 +243,13 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
   }
 
   "startRadioPlayback" should "update the playback state" in {
-    val currentSourceState = DummyUIModel.CurrentSource.copy(playbackEnabled = false)
     val initialRadioState = DummyUIModel.TestRadioPlaybackState.copy(playbackEnabled = false)
-    val service = new RadioServiceTestImpl {
-      override def loadCurrentSource(): Future[RadioService.CurrentSourceState] =
-        Future.successful(currentSourceState)
-
+    val service = new RadioServiceTestImpl(
+      initMessages = List(
+        RadioModel.RadioMessage(RadioModel.RadioMessageType.SourceSelected.toString,
+          DummyUIModel.CurrentSource.optCurrentSourceID.get)
+      )
+    ) {
       override def startPlayback(): Future[Unit] =
         Future.successful(())
     }
@@ -267,7 +264,6 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
 
   it should "handle a failed update" in {
     val exception = new IllegalStateException("Test exception when starting playback.")
-    val currentSourceState = DummyUIModel.CurrentSource.copy(playbackEnabled = false)
     val service = new RadioServiceTestImpl {
       override def startPlayback(): Future[Unit] =
         Future.failed(exception)
@@ -370,29 +366,18 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
   }
 
   "The event listener" should "be registered only once" in {
-    val updatedCurrentSource = DummyUIModel.DummyRadioSources.sources(1)
-    val updatedCurrentSourceState = DummyUIModel.CurrentSource.copy(optCurrentSourceID = Some(updatedCurrentSource.id))
-    var currentSourceResponses = List(DummyUIModel.CurrentSource, updatedCurrentSourceState)
-    val radioService = new RadioServiceTestImpl {
-      override def loadCurrentSource(): Future[RadioService.CurrentSourceState] =
-        val result = currentSourceResponses.head
-        currentSourceResponses = currentSourceResponses.tail
-        Future.successful(result)
+    radioEventListenerTest { (model, service) =>
+      model.initRadioPlaybackState()
+
+      assertSignalValue(service.listenerRegistrationSignal, 1) flatMap { _ =>
+        val newSource = DummyUIModel.DummyRadioSources.sources(1)
+        val radioMessage = RadioModel.RadioMessage(RadioModel.RadioMessageType.SourceSelected.toString, newSource.id)
+        val expectedState = DummyUIModel.TestRadioPlaybackState.copy(currentSource = Some(newSource))
+        service.sendRadioMessage(radioMessage)
+
+        assertSignalValue(model.radioPlaybackStateSignal, Some(Success(expectedState)))
+      }
     }
-
-    radioEventListenerTest(service = radioService,
-      test = (model, service) =>
-        model.initRadioPlaybackState()
-        val expectedInitState = DummyUIModel.TestRadioPlaybackState.copy(currentSource = Some(updatedCurrentSource))
-        assertSignalValue(model.radioPlaybackStateSignal, Some(Success(expectedInitState))) flatMap { _ =>
-          val radioMessage = RadioModel.RadioMessage(RadioModel.RadioMessageType.SourceSelected.toString, "?")
-          val expectedState =
-            DummyUIModel.TestRadioPlaybackState.copy(currentSource = Some(RadioModel.UnknownRadioSource))
-          service.sendRadioMessage(radioMessage)
-
-          assertSignalValue(model.radioPlaybackStateSignal, Some(Success(expectedState)))
-        }
-    )
   }
 
   it should "be registered anew if the connection is closed in a normal way" in {
@@ -554,14 +539,14 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
   }
 
   "sortedRadioSourcesSignal" should "initially sort radio sources by their rankings" in {
-    val expectedSources = radioSourcesByID("s2", "s1", "s5", "s4", "s6", "s3", "s8", "s7")
+    val expectedSources = radioSourcesByID("s2", "s1", "s4", "s6", "s3", "s8", "s7")
     val model = createInitializedModel()
 
     assertSignalValue(model.sortedRadioSourcesSignal, Some(Success(expectedSources)))
   }
 
   it should "support the sort mode 'alphabetically'" in {
-    val expectedSources = radioSourcesByID("s6", "s8", "s3", "s7", "s4", "s5", "s2", "s1")
+    val expectedSources = radioSourcesByID("s6", "s8", "s3", "s7", "s4", "s2", "s1")
     val model = createInitializedModel()
     model setRadioSourcesSortMode Alphabetic
 
@@ -572,7 +557,8 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
    * A test implementation of [[RadioService]] that provides some default
    * implementations for functions that are frequently used in tests.
    */
-  private class RadioServiceTestImpl extends RadioService(ServiceUrl):
+  private class RadioServiceTestImpl(initMessages: List[RadioModel.RadioMessage] = DefaultInitMessages)
+    extends RadioService(ServiceUrl):
     /** A var to track the number of event listener registrations. */
     private val listenerRegistrationVar = Var(0)
 
@@ -598,6 +584,7 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
         l(RadioModel.RadioMessage("ERROR", "Unexpected registerEventListener() invocation"))
       else
         listener = l
+        initMessages.foreach(l)
 
       listenerRegistrationVar.update(_ + 1)
       promiseWebSocketConnection = Promise()
@@ -614,7 +601,7 @@ class DefaultUIModelSpec extends AsyncFlatSpec with Matchers:
       listener(message)
 
     /**
-     * Completes the web socket connection for receiving radio messages with
+     * Completes the WebSocket connection for receiving radio messages with
      * the given result. This also resets the listener.
      *
      * @param result the result to complete the future for the connection

@@ -118,25 +118,12 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
     }
 
   override def initRadioPlaybackState(): Unit =
-    // To avoid race conditions, the service calls are intentionally done sequentially.
-    radioService.loadCurrentSource() onComplete { triedCurrentSource =>
-      triedCurrentSource match
-        case Success(state) =>
-          radioPlaybackStateAvailableVar set true
-          radioPlaybackStateErrorVar set None
-          radioCurrentSourceIDVar set state.optCurrentSourceID
-          radioReplacementSourceIDVar set state.optReplacementSourceID
-          radioPlaybackEnabledVar set state.playbackEnabled
-          radioTitleInfoVar set state.optTitleInfo.getOrElse("")
-        case Failure(exception) =>
-          radioPlaybackStateAvailableVar set true
-          radioPlaybackStateErrorVar set Some(exception)
-
-      if !radioMessageListenerRegistered then
-        registerRadioMessageListener()
-        // Setting the variable here should hopefully be safe in JavaScript.
-        radioMessageListenerRegistered = true
-    }
+    if !radioMessageListenerRegistered then
+      radioPlaybackStateAvailableVar set true
+      radioPlaybackStateErrorVar set None
+      registerRadioMessageListener()
+      // Setting the variable here should hopefully be safe in JavaScript.
+      radioMessageListenerRegistered = true
 
   override def startRadioPlayback(): Unit =
     radioService.startPlayback() onComplete { res =>
