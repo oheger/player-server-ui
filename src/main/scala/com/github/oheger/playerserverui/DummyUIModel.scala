@@ -83,18 +83,18 @@ object DummyUIModel extends UIModel:
 
   override val radioSourcesSortModeSignal: Signal[UIModel.RadioSourcesSortMode] = Signal.fromValue(Ranking)
 
-  override def initRadioSources(): Unit = {}
+  override def initRadioSources(): Unit = ()
 
-  override def initRadioPlaybackState(): Unit = {}
+  override def initRadioPlaybackState(): Unit = ()
 
-  override def startRadioPlayback(): Unit = {}
+  override def startRadioPlayback(): Unit = ()
 
-  override def stopRadioPlayback(): Unit = {}
+  override def stopRadioPlayback(): Unit = ()
 
-  override def changeRadioSource(sourceID: String): Unit = {}
+  override def changeRadioSource(sourceID: String): Unit = ()
 
-  override def showRadioSourceSelection(visible: Boolean): Unit = {}
+  override def showRadioSourceSelection(visible: Boolean): Unit = ()
 
-  override def setRadioSourcesSortMode(mode: UIModel.RadioSourcesSortMode): Unit = {}
+  override def setRadioSourcesSortMode(mode: UIModel.RadioSourcesSortMode): Unit = ()
 
-  override def shutdown(): Unit = {}
+  override def shutdown(): Unit = ()

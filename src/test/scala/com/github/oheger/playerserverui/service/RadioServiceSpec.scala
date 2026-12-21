@@ -60,25 +60,25 @@ object RadioServiceSpec:
     DeriveJsonEncoder.gen[RadioModel.RadioMessage]
 
   /**
-   * Creates the backend to be used for tests.
-   *
-   * @return the test backend
-   */
+    * Creates the backend to be used for tests.
+    *
+    * @return the test backend
+    */
   private def createTestBackend(): SttpBackendStub[Future, WebSockets] =
     SttpBackendStub.asynchronousFuture
 
   /**
-   * Helper function to check the URI of a request. This function tests whether
-   * the URL points to the correct server and the API endpoint. A test function
-   * can then test the additional path segments.
-   *
-   * @param request the request whose URI is to be checked
-   * @param prefix  the path prefix for the request
-   * @param scheme  the expected URI scheme
-   * @param f       the test function for the path segments (without the leading
-   *                "api" path)
-   * @return a flag whether the test is successful
-   */
+    * Helper function to check the URI of a request. This function tests whether
+    * the URL points to the correct server and the API endpoint. A test function
+    * can then test the additional path segments.
+    *
+    * @param request the request whose URI is to be checked
+    * @param prefix  the path prefix for the request
+    * @param scheme  the expected URI scheme
+    * @param f       the test function for the path segments (without the leading
+    *                "api" path)
+    * @return a flag whether the test is successful
+    */
   private def checkUri(request: Request[?, ?],
                        prefix: List[String] = RadioApiPrefix,
                        scheme: String = Scheme)
@@ -88,14 +88,14 @@ object RadioServiceSpec:
       uri.path.startsWith(prefix) && f(uri.path.drop(prefix.size))
 
   /**
-   * Returns a [[Promise]] that can be used for an asynchronous test. The
-   * promise is configured to fail after a given timeout.
-   *
-   * @param timeout the timeout for the promise
-   * @param owner   the owner for observer registrations
-   * @tparam T the result type of the promise
-   * @return the promise with a timeout
-   */
+    * Returns a [[Promise]] that can be used for an asynchronous test. The
+    * promise is configured to fail after a given timeout.
+    *
+    * @param timeout the timeout for the promise
+    * @param owner   the owner for observer registrations
+    * @tparam T the result type of the promise
+    * @return the promise with a timeout
+    */
   private def promiseWithTimeout[T](timeout: Duration = DefaultTimeout)(implicit owner: ManualOwner): Promise[T] =
     val promise = Promise[T]()
     val timeoutStream = EventStream.delay(DefaultTimeout.toMillis.toInt, (), emitOnce = true)
@@ -108,16 +108,16 @@ object RadioServiceSpec:
 end RadioServiceSpec
 
 /**
- * Test class for [[RadioService]].
- */
+  * Test class for [[RadioService]].
+  */
 class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matchers:
 
   import RadioServiceSpec.*
 
   /**
-   * The execution context for asynchronous checks of ScalaTest. This must be
-   * the context used by Scala.js.
-   */
+    * The execution context for asynchronous checks of ScalaTest. This must be
+    * the context used by Scala.js.
+    */
   implicit override def executionContext: ExecutionContext =
     scala.scalajs.concurrent.JSExecutionContext.Implicits.queue
 
@@ -128,7 +128,7 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
     owner.killSubscriptions()
     super.afterAll()
 
-  "RadioService" should "return the available radio sources" in {
+  "RadioService" should "return the available radio sources" in :
     val sourcesJson =
       """
         |{
@@ -152,19 +152,18 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
     )
 
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("sources")) && request.method == Method.GET
-      }.thenRespond(sourcesJson)
+      .thenRespond(sourcesJson)
 
     val service = new RadioService(testBackend, BaseUrl)
     service.loadRadioSources() map { sources =>
       sources.sources should contain theSameElementsAs expectedSources
     }
-  }
 
-  it should "handle a failure status when querying radio sources" in {
+  it should "handle a failure status when querying radio sources" in :
     val testBackend = createTestBackend()
-      .whenRequestMatches { _ => true }
+      .whenRequestMatches(_ => true)
       .thenRespond(Response("", StatusCode.BadRequest))
 
     val service = new RadioService(testBackend, BaseUrl)
@@ -172,24 +171,21 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
       service.loadRadioSources()
     }
 
-    futEx map { ex => ex.getMessage should include(StatusCode.BadRequest.code.toString) }
-  }
+    futEx map (ex => ex.getMessage should include(StatusCode.BadRequest.code.toString))
 
-  it should "handle a failed future when querying radio sources" in {
+  it should "handle a failed future when querying radio sources" in :
     val exception = new IOException("test exception")
     val testBackend = createTestBackend()
-      .whenRequestMatches { _ => true }
+      .whenRequestMatches(_ => true)
       .thenRespond(throw exception)
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[SttpClientException] {
+    val futEx = recoverToExceptionIf[SttpClientException]:
       service.loadRadioSources()
-    }
 
-    futEx map { ex => ex.cause should be(exception) }
-  }
+    futEx map (ex => ex.cause should be(exception))
 
-  it should "return information about the current source state" in {
+  it should "return information about the current source state" in :
     val currentSourceState =
       """
         |{
@@ -210,21 +206,19 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
       Some("some title"))
 
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("sources", "current")) && request.method == Method.GET &&
           request.uri.params.get("full").contains("true")
-      }.thenRespond(currentSourceState)
-      .whenRequestMatches { request =>
+      .thenRespond(currentSourceState)
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback")) && request.method == Method.GET
-      }.thenRespond(playbackState)
+      .thenRespond(playbackState)
 
     val service = new RadioService(testBackend, BaseUrl)
-    service.loadCurrentSource() map { currentStateResult =>
+    service.loadCurrentSource() map : currentStateResult =>
       currentStateResult should be(expCurrentState)
-    }
-  }
 
-  it should "handle an undefined current source and replacement source" in {
+  it should "handle an undefined current source and replacement source" in :
     val playbackState =
       """
         |{
@@ -234,20 +228,18 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
     val expCurrentState = RadioService.CurrentSourceState(None, None, playbackEnabled = true, None)
 
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("sources", "current")) && request.method == Method.GET
-      }.thenRespond("", StatusCode.NoContent)
-      .whenRequestMatches { request =>
+      .thenRespond("", StatusCode.NoContent)
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback")) && request.method == Method.GET
-      }.thenRespond(playbackState)
+      .thenRespond(playbackState)
 
     val service = new RadioService(testBackend, BaseUrl)
-    service.loadCurrentSource() map { currentStateResult =>
+    service.loadCurrentSource() map : currentStateResult =>
       currentStateResult should be(expCurrentState)
-    }
-  }
 
-  it should "handle a failure status when querying the current source status" in {
+  it should "handle a failure status when querying the current source status" in :
     val playbackState =
       """
         |{
@@ -255,21 +247,19 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
         |}
         |""".stripMargin
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback")) && request.method == Method.GET
-      }.thenRespond(playbackState)
-      .whenRequestMatches { _ => true }
+      .thenRespond(playbackState)
+      .whenRequestMatches(_ => true)
       .thenRespond(Response("", StatusCode.BadRequest))
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[HttpError[_]] {
+    val futEx = recoverToExceptionIf[HttpError[_]]:
       service.loadCurrentSource()
-    }
 
-    futEx map { ex => ex.getMessage should include(StatusCode.BadRequest.code.toString) }
-  }
+    futEx map (ex => ex.getMessage should include(StatusCode.BadRequest.code.toString))
 
-  it should "handle a failed future when querying the current source status" in {
+  it should "handle a failed future when querying the current source status" in :
     val playbackState =
       """
         |{
@@ -278,21 +268,19 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
         |""".stripMargin
     val exception = new IOException("test exception")
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback")) && request.method == Method.GET
-      }.thenRespond(playbackState)
-      .whenRequestMatches { _ => true }
+      .thenRespond(playbackState)
+      .whenRequestMatches(_ => true)
       .thenRespond(throw exception)
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[SttpClientException] {
+    val futEx = recoverToExceptionIf[SttpClientException]:
       service.loadCurrentSource()
-    }
 
-    futEx map { ex => ex.cause should be(exception) }
-  }
+    futEx map (ex => ex.cause should be(exception))
 
-  it should "handle invalid JSON for the current source" in {
+  it should "handle invalid JSON for the current source" in :
     val playbackState =
       """
         |{
@@ -301,131 +289,116 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
         |""".stripMargin
 
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("sources", "current")) && request.method == Method.GET
-      }.thenRespond("Invalid JSON")
-      .whenRequestMatches { request =>
+      .thenRespond("Invalid JSON")
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback")) && request.method == Method.GET
-      }.thenRespond(playbackState)
+      .thenRespond(playbackState)
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[IllegalStateException] {
+    val futEx = recoverToExceptionIf[IllegalStateException]:
       service.loadCurrentSource()
-    }
 
-    futEx map { ex => ex.getMessage should include("JSON decoding failed") }
-  }
+    futEx map (ex => ex.getMessage should include("JSON decoding failed"))
 
-  it should "start radio playback" in {
+  it should "start radio playback" in :
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback", "start")) && request.method == Method.POST
-      }.thenRespond("", StatusCode.Ok)
+      .thenRespond("", StatusCode.Ok)
 
     val service = new RadioService(testBackend, BaseUrl)
 
     service.startPlayback().map(_ should be(()))
-  }
 
-  it should "handle an unexpected status code when starting radio playback" in {
+  it should "handle an unexpected status code when starting radio playback" in :
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback", "start")) && request.method == Method.POST
-      }.thenRespond("", StatusCode.InternalServerError)
+      .thenRespond("", StatusCode.InternalServerError)
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[HttpError[_]] {
+    val futEx = recoverToExceptionIf[HttpError[_]]:
       service.startPlayback()
-    }
 
-    futEx map { ex => ex.getMessage should include(StatusCode.InternalServerError.code.toString) }
-  }
+    futEx map (ex => ex.getMessage should include(StatusCode.InternalServerError.code.toString))
 
-  it should "stop radio playback" in {
+  it should "stop radio playback" in :
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback", "stop")) && request.method == Method.POST
-      }.thenRespond("", StatusCode.Ok)
+      .thenRespond("", StatusCode.Ok)
 
     val service = new RadioService(testBackend, BaseUrl)
 
     service.stopPlayback().map(_ should be(()))
-  }
 
-  it should "handle an exception when stopping radio playback" in {
+  it should "handle an exception when stopping radio playback" in :
     val exception = new IOException("Test exception when stopping playback.")
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("playback", "stop")) && request.method == Method.POST
-      }.thenRespond(throw exception)
+      .thenRespond(throw exception)
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[SttpClientException] {
+    val futEx = recoverToExceptionIf[SttpClientException]:
       service.stopPlayback()
-    }
 
-    futEx map { ex => ex.getCause should be(exception) }
-  }
+    futEx map (ex => ex.getCause should be(exception))
 
-  it should "switch to another radio source" in {
+  it should "switch to another radio source" in :
     val RadioSourceID = "nextCurrentRadioSource"
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(path => path.toList == List("sources", "current", RadioSourceID)) &&
           request.method == Method.POST
-      }.thenRespond("", StatusCode.Ok)
+      .thenRespond("", StatusCode.Ok)
 
     val service = new RadioService(testBackend, BaseUrl)
 
     service.changeCurrentSource(RadioSourceID).map(_ should be(()))
-  }
 
-  it should "handle an unexpected status code when switching to another source" in {
+  it should "handle an unexpected status code when switching to another source" in :
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(_.toList.take(2) == List("sources", "current")) && request.method == Method.POST
-      }.thenRespond("", StatusCode.NotFound)
+      .thenRespond("", StatusCode.NotFound)
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[HttpError[_]] {
+    val futEx = recoverToExceptionIf[HttpError[_]]:
       service.changeCurrentSource("someSourceID")
-    }
 
-    futEx map { ex => ex.getMessage should include(StatusCode.NotFound.code.toString) }
-  }
+    futEx map (ex => ex.getMessage should include(StatusCode.NotFound.code.toString))
 
-  it should "handle an exception when switching to another source" in {
+  it should "handle an exception when switching to another source" in :
     val exception = new IOException("Test exception when switching to a radio source.")
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request)(_.toList.take(2) == List("sources", "current")) && request.method == Method.POST
-      }.thenRespond(throw exception)
+      .thenRespond(throw exception)
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[SttpClientException] {
+    val futEx = recoverToExceptionIf[SttpClientException]:
       service.changeCurrentSource("failureSource")
-    }
 
-    futEx map { ex => ex.getCause should be(exception) }
-  }
+    futEx map (ex => ex.getCause should be(exception))
 
-  it should "support shutting down the server" in {
+  it should "support shutting down the server" in :
     val promiseInvocation = Promise[Assertion]()
 
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request, List("api"))(_.toList == List("shutdown")) && request.method == Method.POST
-      }.thenRespond {
+      .thenRespond:
         promiseInvocation.success(true shouldBe true)
         throw new IOException("Server shutting down.")
-      }
     val service = new RadioService(testBackend, BaseUrl)
     service.shutdown()
 
     promiseInvocation.future
-  }
 
-  it should "support registering an event listener" in {
+  it should "support registering an event listener" in :
     val radioMessages = List(
       RadioModel.RadioMessage(RadioModel.RadioMessageType.SourceChanged.toString, "someSource"),
       RadioModel.RadioMessage(RadioModel.RadioMessageType.TitleInfo.toString, "some title")
@@ -434,40 +407,35 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
       radioMessages.map(msg => WebSocketFrame.text(msg.toJson))
     )
     val testBackend = createTestBackend()
-      .whenRequestMatches { request =>
+      .whenRequestMatches: request =>
         checkUri(request, scheme = "ws")(_.toList == List("events"))
-      }.thenRespond(webSocketStub)
+      .thenRespond(webSocketStub)
 
     val service = new RadioService(testBackend, BaseUrl)
     val promiseMessages = promiseWithTimeout[List[RadioModel.RadioMessage]]()
     var messages = List.empty[RadioModel.RadioMessage]
-    val listener: RadioModel.RadioMessage => Unit = { msg =>
+    val listener: RadioModel.RadioMessage => Unit = msg =>
       messages = msg :: messages
       if messages.size >= 2 then promiseMessages.success(messages)
-    }
 
     service.registerEventListener(listener)
 
-    promiseMessages.future map { messages =>
+    promiseMessages.future map : messages =>
       messages should contain theSameElementsAs radioMessages
-    }
-  }
 
-  it should "handle an exception when registering an event listener" in {
+  it should "handle an exception when registering an event listener" in :
     val exception = new IOException("Test exception when registering an event listener.")
     val testBackend = createTestBackend()
       .whenAnyRequest
       .thenRespond("", StatusCode.Forbidden)
 
     val service = new RadioService(testBackend, BaseUrl)
-    val futEx = recoverToExceptionIf[HttpError[_]] {
+    val futEx = recoverToExceptionIf[HttpError[_]]:
       service.registerEventListener(println)
-    }
 
-    futEx map { ex => ex.getMessage should include(StatusCode.Forbidden.code.toString) }
-  }
+    futEx map (ex => ex.getMessage should include(StatusCode.Forbidden.code.toString))
 
-  it should "ignore web socket messages that cannot be deserialized to radio messages" in {
+  it should "ignore web socket messages that cannot be deserialized to radio messages" in :
     val radioMessage = RadioModel.RadioMessage(RadioModel.RadioMessageType.ReplacementEnd.toString, "currentSource")
     val webSocketStub = WebSocketStub.initialReceive(
       List("This is an unexpected message", radioMessage.toJson).map(WebSocketFrame.text)
@@ -478,13 +446,10 @@ class RadioServiceSpec extends AsyncFlatSpec with BeforeAndAfterAll with Matcher
 
     val service = new RadioService(testBackend, BaseUrl)
     val promiseMessage = promiseWithTimeout[RadioModel.RadioMessage]()
-    val listener: RadioModel.RadioMessage => Unit = { msg =>
+    val listener: RadioModel.RadioMessage => Unit = msg =>
       promiseMessage.success(msg)
-    }
 
     service.registerEventListener(listener)
 
-    promiseMessage.future map { message =>
+    promiseMessage.future map : message =>
       message should be(radioMessage)
-    }
-  }

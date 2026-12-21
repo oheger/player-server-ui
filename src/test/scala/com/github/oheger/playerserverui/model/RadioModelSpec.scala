@@ -22,11 +22,11 @@ import org.scalatest.matchers.should.Matchers
 import zio.json.*
 
 /**
- * Test class for some of the functionality provided by [[RadioModel]].
- */
+  * Test class for some of the functionality provided by [[RadioModel]].
+  */
 class RadioModelSpec extends AnyFlatSpec with Matchers with EitherValues:
-  "RadioMessage" should "return a supported radio message type" in {
-    RadioModel.RadioMessageType.values foreach { messageType =>
+  "RadioMessage" should "return a supported radio message type" in :
+    RadioModel.RadioMessageType.values foreach : messageType =>
       val messagePayload =
         s"""
            |{
@@ -40,11 +40,8 @@ class RadioModelSpec extends AnyFlatSpec with Matchers with EitherValues:
         case Right(message) =>
           message should be(RadioModel.RadioMessage(messageType.toString, "test payload"))
           message.radioMessageTypeOption should be(Some(messageType))
-    }
-  }
 
-  it should "return None for an unsupported radio message type" in {
+  it should "return None for an unsupported radio message type" in :
     val message = RadioModel.RadioMessage("unknownType", "somePayload")
 
     message.radioMessageTypeOption shouldBe empty
-  }

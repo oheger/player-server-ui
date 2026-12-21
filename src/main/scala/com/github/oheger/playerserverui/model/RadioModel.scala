@@ -92,9 +92,9 @@ object RadioModel:
      * @return an ''Option'' with the [[RadioMessageType]] of this message
      */
     def radioMessageTypeOption: Option[RadioMessageType] =
-      Try {
+      Try:
         RadioMessageType.valueOf(messageType)
-      }.toOption
+      .toOption
 
   /**
    * An enumeration class that defines the different types of radio messages.

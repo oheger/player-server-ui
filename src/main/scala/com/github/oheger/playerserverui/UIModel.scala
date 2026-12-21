@@ -65,9 +65,8 @@ object UIModel:
    * @return the resulting mapped value
    */
   private def mapOptionalErrorValue[A, B](value: Option[Try[A]])(f: A => B): Option[Try[B]] =
-    value map { triedValue =>
-      triedValue map f
-    }
+    value.map: triedValue =>
+      triedValue.map(f)
 
   /**
    * Helper function to apply a mapping on a signal that contains an optional
@@ -141,11 +140,9 @@ trait UIModel:
    * @return the signal with the radio sources that can be selected
    */
   def selectableRadioSourcesSignal: Signal[Option[Try[List[RadioModel.RadioSource]]]] =
-    optCurrentSourceIDSignal.combineWith(radioSourcesSignal).map { (optCurrent, optSources) => 
-      mapOptionalErrorValue(optSources) { sources =>
-        sources filterNot { source => optCurrent contains source.id }
-      }
-    }
+    optCurrentSourceIDSignal.combineWith(radioSourcesSignal).map: (optCurrent, optSources) =>
+      mapOptionalErrorValue(optSources): sources =>
+        sources.filterNot(source => optCurrent.contains(source.id))
 
   /**
    * Returns a signal for the current list of selectable radio sources (i.e.
@@ -156,11 +153,9 @@ trait UIModel:
    * @return the signal with the sorted list of radio sources
    */
   def sortedRadioSourcesSignal: Signal[Option[Try[List[RadioModel.RadioSource]]]] =
-    radioSourcesSortModeSignal.combineWith(selectableRadioSourcesSignal).map { (sortMode, sources) =>
-      mapOptionalErrorValue(sources) { value =>
+    radioSourcesSortModeSignal.combineWith(selectableRadioSourcesSignal).map: (sortMode, sources) =>
+      mapOptionalErrorValue(sources): value =>
         value.sortWith(sortFunctionForMode(sortMode))
-      }
-    }
 
   /**
    * Returns a signal for the playback state of the current radio source. This
@@ -179,11 +174,10 @@ trait UIModel:
    * @return the signal with the list of favorite sources
    */
   def favoritesSignal: Signal[Option[Try[List[RadioModel.RadioSource]]]] =
-    mapOptionalErrorSignal(radioSourcesSignal) { sources =>
+    mapOptionalErrorSignal(radioSourcesSignal): sources =>
       sources.filter(_.favoriteIndex.exists(_ >= 0))
         .sortBy(_.favoriteIndex.get)
-        .map { source => source.favoriteName.fold(source) { name => source.copy(name = name) } }
-    }
+        .map(source => source.favoriteName.fold(source)(name => source.copy(name = name)))
 
   /**
    * Returns a signal that indicates whether the selection of radio sources
@@ -262,10 +256,7 @@ trait UIModel:
    * @return a signal with the name of the current radio source
    */
   private def optCurrentSourceIDSignal: Signal[Option[String]] =
-    radioPlaybackStateSignal.map { optSource =>
-      optSource.flatMap { triedSource =>
-        triedSource match
-          case Failure(exception) => None
-          case Success(value) => value.currentSource.map(_.id)
-      }
-    }
+    radioPlaybackStateSignal.map: optSource =>
+      optSource.flatMap:
+        case Failure(exception) => None
+        case Success(value) => value.currentSource.map(_.id)
