@@ -56,10 +56,9 @@ object RadioService:
    * @return the mapped future
    */
   private def mapException[T](futResult: Future[T]): Future[T] =
-    futResult recoverWith {
+    futResult.recoverWith:
       case e if e.getCause.isInstanceOf[HttpError[_]] =>
         Future.failed(e.getCause)
-    }
 end RadioService
 
 /**
@@ -81,27 +80,26 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
    *
    * @return a ''Future'' with the radio sources
    */
-  def loadRadioSources(): Future[RadioModel.RadioSources] = mapException {
+  def loadRadioSources(): Future[RadioModel.RadioSources] = mapException:
     basicRequest.get(serverUri("/sources"))
       .response(asJson[RadioModel.RadioSources].getRight)
       .send(backend).map(_.body)
-  }
 
   /**
    * Loads information about the current radio source and the playback status.
    *
    * @return a ''Future'' with information about the current source
    */
-  def loadCurrentSource(): Future[CurrentSourceState] = mapException {
+  def loadCurrentSource(): Future[CurrentSourceState] = mapException:
     val futCurrentSource = basicRequest.get(serverUri("/sources/current?full=true"))
       .response(asString.getRight)
-      .send(backend).map { response =>
+      .send(backend).map: response =>
         response.code match
           case StatusCode.NoContent => None
-          case _ => response.body.fromJson[RadioModel.RadioSourceStatus] match
-            case Left(value) => throw new IllegalStateException("JSON decoding failed: " + value)
-            case Right(value) => Some(value)
-      }
+          case _ =>
+            response.body.fromJson[RadioModel.RadioSourceStatus] match
+              case Left(value) => throw new IllegalStateException("JSON decoding failed: " + value)
+              case Right(value) => Some(value)
     val futPlaybackState = basicRequest.get(serverUri("/playback"))
       .response(asJson[RadioModel.PlaybackStatus].getRight)
       .send(backend).map(_.body)
@@ -109,11 +107,10 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
     for
       currentSource <- futCurrentSource
       playbackState <- futPlaybackState
-    yield CurrentSourceState(currentSource flatMap (_.currentSourceId),
-      currentSource flatMap (_.replacementSourceId),
+    yield CurrentSourceState(currentSource.flatMap(_.currentSourceId),
+      currentSource.flatMap(_.replacementSourceId),
       playbackState.enabled,
-      currentSource flatMap (_.titleInfo))
-  }
+      currentSource.flatMap(_.titleInfo))
 
   /**
    * Calls the server API to start radio playback and returns a ''Future'' to
@@ -121,11 +118,10 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
    *
    * @return a ''Future'' with the outcome of this operation
    */
-  def startPlayback(): Future[Unit] = mapException {
+  def startPlayback(): Future[Unit] = mapException:
     basicRequest.post(serverUri("/playback/start"))
       .response(asString.getRight)
-      .send(backend) map { _ => () }
-  }
+      .send(backend).map(_ => ())
 
   /**
    * Calls the server API to stop radio playback and returns a ''Future'' to
@@ -133,11 +129,10 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
    *
    * @return a ''Future'' with the outcome of this operation
    */
-  def stopPlayback(): Future[Unit] = mapException {
+  def stopPlayback(): Future[Unit] = mapException:
     basicRequest.post(serverUri("/playback/stop"))
       .response(asString.getRight)
-      .send(backend) map { _ => () }
-  }
+      .send(backend).map(_ => ())
 
   /**
    * Calls the server API to switch to another radio source and returns a
@@ -147,11 +142,10 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
    * @param id the ID of the new radio source
    * @return a ''Future'' with the outcome of this operation
    */
-  def changeCurrentSource(id: String): Future[Unit] = mapException {
+  def changeCurrentSource(id: String): Future[Unit] = mapException:
     basicRequest.post(serverUri(s"/sources/current/$id"))
       .response(asString.getRight)
-      .send(backend).map { _ => () }
-  }
+      .send(backend).map(_ => ())
 
   /**
    * Calls the server API to shutdown the server.
@@ -170,13 +164,12 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
    * @param listener the listener function
    * @return a ''Future'' with the outcome of this operation
    */
-  def registerEventListener(listener: RadioModel.RadioMessage => Unit): Future[Unit] = mapException {
+  def registerEventListener(listener: RadioModel.RadioMessage => Unit): Future[Unit] = mapException:
     val uri = s"ws${baseUrl.dropWhile(_ != ':')}/api/radio/events"
     basicRequest.get(uri"$uri")
       .response(asWebSocket(handleWebSocket(listener)).getRight)
       .send(backend)
       .map(_ => ())
-  }
 
   /**
    * Generates a URI for calling the radio server API.
@@ -201,7 +194,7 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
    */
   private def handleWebSocket(listener: RadioModel.RadioMessage => Unit)(ws: WebSocket[Future]): Future[Unit] =
     def processMessage(): Unit =
-      ws.receiveText().foreach { s =>
+      ws.receiveText().foreach: s =>
         s.fromJson[RadioModel.RadioMessage] match
           case Right(radioMessage) =>
             listener(radioMessage)
@@ -209,7 +202,6 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
             println(s"Received an unexpected web socket message: '$s'. Error: '$err'.")
 
         processMessage()
-      }
 
     processMessage()
     Promise[Unit]().future

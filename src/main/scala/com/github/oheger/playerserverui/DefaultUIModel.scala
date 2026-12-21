@@ -75,25 +75,23 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
    * current radio sources using the source IDs as keys. This can be used to
    * obtain the radio source from an ID.
    */
-  private val radioSourcesMapSignal = radioSourcesSignal.map {
+  private val radioSourcesMapSignal = radioSourcesSignal.map:
     case Some(Success(sources)) =>
       sources.map(source => source.id -> source).toMap
     case _ => Map.empty
-  }
 
   override val radioPlaybackStateSignal: Signal[Option[Try[UIModel.RadioPlaybackState]]] =
     radioPlaybackStateAvailableVar.signal.combineWith(radioPlaybackStateErrorVar,
       radioSourceFromIDSignal(radioCurrentSourceIDVar),
       radioSourceFromIDSignal(radioReplacementSourceIDVar),
       radioPlaybackEnabledVar.signal,
-      radioTitleInfoVar.signal).map { (available, optError, optCurrent, optReplace, enabled, title) =>
+      radioTitleInfoVar.signal).map: (available, optError, optCurrent, optReplace, enabled, title) =>
         if !available then None
         else
           optError match
             case Some(exception) => Some(Failure(exception))
             case None =>
               Some(Success(UIModel.RadioPlaybackState(optCurrent, optReplace, enabled, title)))
-    }
 
   /**
    * A flag to record whether the listener for radio message has already been
@@ -113,9 +111,8 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
    * [[RadioService]].
    */
   override def initRadioSources(): Unit =
-    radioService.loadRadioSources() onComplete { triedSources =>
+    radioService.loadRadioSources().onComplete: triedSources =>
       radioSourcesVar.set(Some(triedSources.map(_.sources)))
-    }
 
   override def initRadioPlaybackState(): Unit =
     if !radioMessageListenerRegistered then
@@ -126,21 +123,18 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
       radioMessageListenerRegistered = true
 
   override def startRadioPlayback(): Unit =
-    radioService.startPlayback() onComplete { res =>
+    radioService.startPlayback().onComplete: res =>
       updateRadioPlaybackEnabledState(res, playbackEnabled = true)
-    }
 
   override def stopRadioPlayback(): Unit =
-    radioService.stopPlayback() onComplete { res =>
+    radioService.stopPlayback().onComplete: res =>
       updateRadioPlaybackEnabledState(res, playbackEnabled = false)
-    }
 
   override def changeRadioSource(sourceID: String): Unit =
     showRadioSourceSelection(visible = false)
-    radioService.changeCurrentSource(sourceID) onComplete {
-      case Success(_) => radioCurrentSourceIDVar set Some(sourceID)
-      case Failure(exception) => radioPlaybackStateErrorVar set Some(exception)
-    }
+    radioService.changeCurrentSource(sourceID).onComplete:
+      case Success(_) => radioCurrentSourceIDVar.set(Some(sourceID))
+      case Failure(exception) => radioPlaybackStateErrorVar.set(Some(exception))
 
   override def showRadioSourceSelection(visible: Boolean): Unit =
     showRadioSourceSelectionVar set visible
@@ -183,21 +177,20 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
    * @param message the radio message from the server
    */
   private def handleRadioMessage(message: RadioModel.RadioMessage): Unit =
-    message.radioMessageTypeOption foreach {
+    message.radioMessageTypeOption.foreach:
       case RadioModel.RadioMessageType.SourceSelected =>
-        radioCurrentSourceIDVar set Some(message.payload)
-        radioReplacementSourceIDVar set None
+        radioCurrentSourceIDVar.set(Some(message.payload))
+        radioReplacementSourceIDVar.set(None)
       case RadioModel.RadioMessageType.SourceChanged =>
-        radioPlaybackEnabledVar set true
+        radioPlaybackEnabledVar.set(true)
       case RadioModel.RadioMessageType.ReplacementStart =>
-        radioReplacementSourceIDVar set Some(message.payload)
+        radioReplacementSourceIDVar.set(Some(message.payload))
       case RadioModel.RadioMessageType.ReplacementEnd =>
-        radioReplacementSourceIDVar set None
+        radioReplacementSourceIDVar.set(None)
       case RadioModel.RadioMessageType.TitleInfo =>
-        radioTitleInfoVar set message.payload
+        radioTitleInfoVar.set(message.payload)
       case RadioModel.RadioMessageType.PlaybackStopped =>
-        radioPlaybackEnabledVar set false
-    }
+        radioPlaybackEnabledVar.set(false)
 
   /**
    * A function that is called when the web socket connection for the radio
@@ -222,8 +215,6 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
    * @return a signal with the optional resolved radio source
    */
   private def radioSourceFromIDSignal(idVar: Var[Option[String]]): Signal[Option[RadioModel.RadioSource]] =
-    idVar.signal.combineWith(radioSourcesMapSignal).map { (optID, sourceMap) =>
-      optID map { id =>
+    idVar.signal.combineWith(radioSourcesMapSignal).map: (optID, sourceMap) =>
+      optID.map: id =>
         sourceMap.getOrElse(id, RadioModel.UnknownRadioSource)
-      }
-    }

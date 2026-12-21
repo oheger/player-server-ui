@@ -84,20 +84,17 @@ object Main:
    * @return the element to display favorite radio sources
    */
   private[playerserverui] def favoritesElement(model: UIModel = uiModel): Element =
-    elementWithErrorAndLoadingIndicator(model.favoritesSignal, "favorites-wrapper") { favoritesSignal =>
-      val extendedFavoritesSignal = favoritesSignal map { favorites =>
+    elementWithErrorAndLoadingIndicator(model.favoritesSignal, "favorites-wrapper"): favoritesSignal =>
+      val extendedFavoritesSignal = favoritesSignal.map: favorites =>
         favorites.appended(SelectRadioSource)
-      }
 
       val favoritesElement = div(
         className := "favorites",
-        children <-- extendedFavoritesSignal.split(_.id) { (id, _, sourceSignal) =>
+        children <-- extendedFavoritesSignal.split(_.id): (id, _, sourceSignal) =>
           renderFavoriteSource(model, id, sourceSignal)
-        }
       )
 
       Signal.fromValue(List(favoritesElement))
-    }
 
   /**
    * Returns a checkbox element that controls the display of the modal dialog
@@ -122,34 +119,32 @@ object Main:
    * @return the element to display the radio sources
    */
   private[playerserverui] def radioSourcesElement(model: UIModel = uiModel): Element =
-    elementWithErrorAndLoadingIndicator(model.sortedRadioSourcesSignal, "select-source") { sourcesSignal =>
-      val sortAlphaDisabledSignal = model.radioSourcesSortModeSignal map {
+    elementWithErrorAndLoadingIndicator(model.sortedRadioSourcesSignal, "select-source"): sourcesSignal =>
+      val sortAlphaDisabledSignal = model.radioSourcesSortModeSignal.map:
         _ == UIModel.RadioSourcesSortMode.Alphabetic
-      }
-      val sortRankingDisabledSignal = sortAlphaDisabledSignal map {
+      val sortRankingDisabledSignal = sortAlphaDisabledSignal.map:
         !_
-      }
 
       val closeBtn = div(
         className := "source-selection-close-btn",
-        onClick --> { _ => model.showRadioSourceSelection(visible = false) },
+        onClick --> (_ => model.showRadioSourceSelection(visible = false)),
         "\u2715"
       )
 
       val sortAlphaBtn = button(
         className := "sort-mode-btn sort-mode-alpha",
         disabled <-- sortAlphaDisabledSignal,
-        onClick --> { _ => model.setRadioSourcesSortMode(UIModel.RadioSourcesSortMode.Alphabetic) },
+        onClick --> (_ => model.setRadioSourcesSortMode(UIModel.RadioSourcesSortMode.Alphabetic)),
         "A..Z"
       )
 
       val sortRankBn = button(
         className := "sort-mode-btn sort-mode-rank",
         disabled <-- sortRankingDisabledSignal,
-        onClick --> { _ => model.setRadioSourcesSortMode(UIModel.RadioSourcesSortMode.Ranking) },
+        onClick --> (_ => model.setRadioSourcesSortMode(UIModel.RadioSourcesSortMode.Ranking)),
         "\u2606"
       )
-      
+
       val selectSourceHeader = div(
         className := "select-source-header",
         sortAlphaBtn,
@@ -159,13 +154,11 @@ object Main:
 
       val sourcesElement = ul(
         className := "radio-sources-list",
-        children <-- sourcesSignal.split(_.id) { (id, _, sourceSignal) =>
+        children <-- sourcesSignal.split(_.id): (id, _, sourceSignal) =>
           renderRadioSourceForSelection(model, id, sourceSignal)
-        }
       )
 
       Signal.fromValue(List(selectSourceHeader, sourcesElement))
-    }
 
   /**
    * Returns an element that displays information about the current radio
@@ -176,14 +169,14 @@ object Main:
    * @return the element to display the current radio playback state
    */
   private[playerserverui] def radioPlaybackStateElement(model: UIModel = uiModel): Element =
-    elementWithErrorAndLoadingIndicator(model.radioPlaybackStateSignal, "playback-state") { playbackStateSignal =>
-      playbackStateSignal.map { currentRadioState =>
+    elementWithErrorAndLoadingIndicator(model.radioPlaybackStateSignal, "playback-state"): playbackStateSignal =>
+      playbackStateSignal.map: currentRadioState =>
 
         def iconClass(stop: Boolean): String =
           val baseClass = "btnIcon"
           if currentRadioState.playbackEnabled == stop then baseClass else baseClass + " btnIconDisabled"
 
-        currentRadioState.currentSource.fold(List.empty) { source =>
+        currentRadioState.currentSource.fold(List.empty): source =>
           val btnStartPlayback =
             radioControlButton("/playback-start.svg", "ctrl-btn-start",
               currentRadioState.playbackEnabled)(model.startRadioPlayback)
@@ -215,9 +208,6 @@ object Main:
             btnStopPlayback,
             btnShutdown
           )
-        }
-      }
-    }
 
   /**
    * Generates the element to display information about the currently played
@@ -269,18 +259,18 @@ object Main:
                                             sourceSignal: Signal[RadioModel.RadioSource]): Element =
     li(
       className := "radio-source-item",
-      onClick --> { _ => model.changeRadioSource(sourceID) },
+      onClick --> (_ => model.changeRadioSource(sourceID)),
       img(
         className := "radio-source-icon",
         src := "/source-icon.svg"
       ),
       a(
         className := "radio-source-link",
-        child.text <-- sourceSignal.map { source => s"${source.name}" }
+        child.text <-- sourceSignal.map(source => s"${source.name}")
       ),
       div(
         className := "radio-source-ranking",
-        child.text <-- sourceSignal.map { source => s"\u2606:${source.ranking}" }
+        child.text <-- sourceSignal.map(source => s"\u2606:${source.ranking}")
       )
     )
 
@@ -303,13 +293,13 @@ object Main:
       )
       button(
         className := "favorite-btn",
-        onClick --> { _ => model.showRadioSourceSelection(visible = true) },
+        onClick --> (_ => model.showRadioSourceSelection(visible = true)),
         image
       )
     else
       button(
         className := "favorite-btn",
-        onClick --> { _ => model.changeRadioSource(sourceID) },
+        onClick --> (_ => model.changeRadioSource(sourceID)),
         child.text <-- sourceSignal.map(_.name)
       )
 
@@ -339,7 +329,7 @@ object Main:
   private def radioControlButton(image: String, style: String, inactive: Boolean)(handler: () => Unit): Element =
     button(
       className := s"ctrl-btn $style",
-      onClick --> { _ => handler() },
+      onClick --> (_ => handler()),
       disabled := inactive,
       img(
         className := "ctrl-img",
@@ -366,14 +356,13 @@ object Main:
                                                     (data: Signal[A] => Signal[List[Element]]): Element =
     div(
       className := styleClass,
-      children <-- signal.flatMapSwitch {
+      children <-- signal.flatMapSwitch:
         case None =>
           Signal.fromValue(List(loadingIndicator()))
         case Some(Failure(exception)) =>
           Signal.fromValue(List(p(className := s"error $styleClass-error", exception.getMessage)))
         case Some(Success(value)) =>
           data(Signal.fromValue(value))
-      }
     )
 
   /**
@@ -393,9 +382,9 @@ object Main:
    * @return the [[UIModel]] for this application
    */
   private def createUiModel(): UIModel =
-    fetchServerUri().filter(isProdEnvironment) map { serverUri =>
+    fetchServerUri().filter(isProdEnvironment).map: serverUri =>
       new DefaultUIModel(new RadioService(baseUrl = serverUri))
-    } getOrElse DummyUIModel
+    .getOrElse(DummyUIModel)
 
   /**
    * Tries to obtain the URI of the server from which this application was
@@ -404,9 +393,8 @@ object Main:
    *
    * @return a ''Try'' with the URI of the player server
    */
-  private def fetchServerUri(): Try[String] = Try {
+  private def fetchServerUri(): Try[String] = Try:
     dom.window.location.origin
-  }
 
   /**
    * Checks whether the given server URI points to a test environment. This is
