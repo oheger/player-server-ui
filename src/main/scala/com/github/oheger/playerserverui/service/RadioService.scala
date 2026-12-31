@@ -1,5 +1,5 @@
 /*
- * Copyright 2023-2026-2024 Oliver Heger.
+ * Copyright 2023-2026 Oliver Heger.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -17,11 +17,11 @@
 package com.github.oheger.playerserverui.service
 
 import com.github.oheger.playerserverui.model.RadioModel
-import com.github.oheger.playerserverui.service.RadioService.{CurrentSourceState, mapException}
+import com.github.oheger.playerserverui.service.RadioService.mapException
 import sttp.capabilities.WebSockets
 import sttp.client3.*
 import sttp.client3.ziojson.*
-import sttp.model.{StatusCode, Uri}
+import sttp.model.Uri
 import sttp.ws.WebSocket
 import zio.json.*
 
@@ -29,21 +29,6 @@ import scala.concurrent.ExecutionContext.Implicits.global
 import scala.concurrent.{Future, Promise}
 
 object RadioService:
-  /**
-   * A data class to represent the playback state for the current radio source.
-   * This class collects the data from multiple calls of the player server REST
-   * API: the current source status, and the playback state.
-   *
-   * @param optCurrentSourceID     the ID of the current radio source - if set
-   * @param optReplacementSourceID the ID of the replacement source - if set
-   * @param playbackEnabled        flag whether playback is currently active
-   * @param optTitleInfo           optional information about the current title
-   */
-  final case class CurrentSourceState(optCurrentSourceID: Option[String],
-                                      optReplacementSourceID: Option[String],
-                                      playbackEnabled: Boolean,
-                                      optTitleInfo: Option[String])
-
   /**
    * Helper function to improve the error handling for future results. If a
    * request fails with a non-success status code, this causes a rather
@@ -86,33 +71,6 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
       .send(backend).map(_.body)
 
   /**
-   * Loads information about the current radio source and the playback status.
-   *
-   * @return a ''Future'' with information about the current source
-   */
-  def loadCurrentSource(): Future[CurrentSourceState] = mapException:
-    val futCurrentSource = basicRequest.get(serverUri("/sources/current?full=true"))
-      .response(asString.getRight)
-      .send(backend).map: response =>
-        response.code match
-          case StatusCode.NoContent => None
-          case _ =>
-            response.body.fromJson[RadioModel.RadioSourceStatus] match
-              case Left(value) => throw new IllegalStateException("JSON decoding failed: " + value)
-              case Right(value) => Some(value)
-    val futPlaybackState = basicRequest.get(serverUri("/playback"))
-      .response(asJson[RadioModel.PlaybackStatus].getRight)
-      .send(backend).map(_.body)
-
-    for
-      currentSource <- futCurrentSource
-      playbackState <- futPlaybackState
-    yield CurrentSourceState(currentSource.flatMap(_.currentSourceId),
-      currentSource.flatMap(_.replacementSourceId),
-      playbackState.enabled,
-      currentSource.flatMap(_.titleInfo))
-
-  /**
    * Calls the server API to start radio playback and returns a ''Future'' to
    * check whether this was successful.
    *
@@ -148,28 +106,27 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
       .send(backend).map(_ => ())
 
   /**
-   * Calls the server API to shutdown the server.
+   * Calls the server API to shut down the server.
    */
   def shutdown(): Unit =
     basicRequest.post(uri"$baseUrl/api/shutdown")
       .send(backend)
 
   /**
-   * Calls the server API to register an event listener for radio events. This
-   * function expects a listener function that is invoked for each web socket
-   * text message that was received. The content of the text message is
-   * deserialized into a [[RadioModel.RadioMessage]] structure. Messages, for
-   * which this is not possible, are ignored.
+   * Calls the server API to register a listener for playback state updates.
+   * The listener is invoked for every text message received via the WebSocket
+   * that can be deserialized into a [[RadioModel.RadioPlaybackStatusUpdate]]
+   * structure. Messages that cannot be deserialized are ignored.
    *
    * @param listener the listener function
    * @return a ''Future'' with the outcome of this operation
    */
-  def registerEventListener(listener: RadioModel.RadioMessage => Unit): Future[Unit] = mapException:
-    val uri = s"ws${baseUrl.dropWhile(_ != ':')}/api/radio/events"
-    basicRequest.get(uri"$uri")
-      .response(asWebSocket(handleWebSocket(listener)).getRight)
-      .send(backend)
-      .map(_ => ())
+  def registerStateUpdateListener(listener: RadioModel.RadioPlaybackStatusUpdate => Unit): Future[Unit] =
+    mapException:
+      basicRequest.get(webSocketUri("state-changes"))
+        .response(asWebSocket(handleWebSocket(listener)).getRight)
+        .send(backend)
+        .map(_ => ())
 
   /**
    * Generates a URI for calling the radio server API.
@@ -182,22 +139,33 @@ class RadioService(backend: SttpBackend[Future, WebSockets], baseUrl: String):
     uri"$uriStr"
 
   /**
-   * A function for handling web socket messages for a specific listener. This
-   * function is passed to the web socket API of the ''STTP'' client. The
-   * resulting ''Future'' indicates when the web socket connection can be
+   * Generates a WebSocket URI for calling the radio server API.
+   *
+   * @param subPath the sub path to be invoked
+   * @return the resulting WebSocket URI
+   */
+  private def webSocketUri(subPath: String): Uri =
+    val uriStr = s"ws${baseUrl.dropWhile(_ != ':')}/api/radio/$subPath"
+    uri"$uriStr"
+
+  /**
+   * A function for handling WebSocket messages for a specific listener. This
+   * function is passed to the WebSocket API of the _STTP_ client. The
+   * resulting [[Future]] indicates when the WebSocket connection can be
    * stopped. Since the connection should be active for the whole live-time of
    * this app, it never completes.
    *
    * @param listener the listener function to be invoked
    * @param ws       the [[WebSocket]] instance representing the connection
-   * @return a ''Future'' to terminate the connection
+   * @tparam T the type of messages deserialized from the WebSocket
+   * @return a [[Future]] to terminate the connection
    */
-  private def handleWebSocket(listener: RadioModel.RadioMessage => Unit)(ws: WebSocket[Future]): Future[Unit] =
+  private def handleWebSocket[T: JsonDecoder](listener: T => Unit)(ws: WebSocket[Future]): Future[Unit] =
     def processMessage(): Unit =
       ws.receiveText().foreach: s =>
-        s.fromJson[RadioModel.RadioMessage] match
-          case Right(radioMessage) =>
-            listener(radioMessage)
+        s.fromJson[T] match
+          case Right(message) =>
+            listener(message)
           case Left(err) =>
             println(s"Received an unexpected web socket message: '$s'. Error: '$err'.")
 

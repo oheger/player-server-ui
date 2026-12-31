@@ -21,6 +21,8 @@ import com.github.oheger.playerserverui.service.RadioService
 import com.raquo.airstream.core.Signal
 import com.raquo.airstream.state.Var
 
+import scala.concurrent.ExecutionContext.Implicits.global
+import scala.concurrent.Future
 import scala.util.{Failure, Success, Try}
 
 /**
@@ -33,33 +35,11 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
   private val radioSourcesVar: Var[Option[Try[List[RadioModel.RadioSource]]]] = Var(None)
 
   /**
-   * A Var that indicates whether the radio playback state has already been
-   * fetched.
+   * Stores the latest playback state update received from the server. The value
+   * is _None_ until the first update arrives, and can hold a _Failure_ if a
+   * server request or the WebSocket connection failed.
    */
-  private val radioPlaybackStateAvailableVar = Var(false)
-
-  /**
-   * A Var that indicates whether an exception occurred when fetching the
-   * radio playback state.
-   */
-  private val radioPlaybackStateErrorVar: Var[Option[Throwable]] = Var(None)
-
-  /**
-   * A Var for storing the ID of the current radio source if available.
-   */
-  private val radioCurrentSourceIDVar: Var[Option[String]] = Var(None)
-
-  /**
-   * A Var for storing the ID of a replacement radio source while the
-   * current source is disabled.
-   */
-  private val radioReplacementSourceIDVar: Var[Option[String]] = Var(None)
-
-  /** A Var to track whether radio playback is currently enabled. */
-  private val radioPlaybackEnabledVar = Var(false)
-
-  /** A Var to store the current title information. */
-  private val radioTitleInfoVar = Var("")
+  private val radioPlaybackStateVar: Var[Option[Try[RadioModel.RadioPlaybackStatusUpdate]]] = Var(None)
 
   /** A Var for storing the flag to display the radio source selection. */
   private val showRadioSourceSelectionVar = Var(false)
@@ -81,30 +61,19 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
     case _ => Map.empty
 
   override val radioPlaybackStateSignal: Signal[Option[Try[UIModel.RadioPlaybackState]]] =
-    radioPlaybackStateAvailableVar.signal.combineWith(radioPlaybackStateErrorVar,
-      radioSourceFromIDSignal(radioCurrentSourceIDVar),
-      radioSourceFromIDSignal(radioReplacementSourceIDVar),
-      radioPlaybackEnabledVar.signal,
-      radioTitleInfoVar.signal).map: (available, optError, optCurrent, optReplace, enabled, title) =>
-        if !available then None
-        else
-          optError match
-            case Some(exception) => Some(Failure(exception))
-            case None =>
-              Some(Success(UIModel.RadioPlaybackState(optCurrent, optReplace, enabled, title)))
+    radioPlaybackStateVar.signal.combineWith(radioSourcesMapSignal).map: (optState, sourceMap) =>
+      optState.map(_.map(state => toRadioPlaybackState(state, sourceMap)))
 
   /**
-   * A flag to record whether the listener for radio message has already been
-   * registered. This is used to ensure that the listener is only registered
-   * once.
+   * A flag to record whether the listener for playback state updates has
+   * already been registered. This is used to ensure that the listener is only
+   * registered once.
    */
-  private var radioMessageListenerRegistered = false
+  private var radioStateListenerRegistered = false
 
   override def showRadioSourceSelectionSignal: Signal[Boolean] = showRadioSourceSelectionVar.signal
 
   override def radioSourcesSortModeSignal: Signal[UIModel.RadioSourcesSortMode] = radioSourcesSortModeVar.signal
-
-  import scala.concurrent.ExecutionContext.Implicits.global
 
   /**
    * Loads the current list of radio sources from the server using the
@@ -115,26 +84,19 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
       radioSourcesVar.set(Some(triedSources.map(_.sources)))
 
   override def initRadioPlaybackState(): Unit =
-    if !radioMessageListenerRegistered then
-      radioPlaybackStateAvailableVar set true
-      radioPlaybackStateErrorVar set None
-      registerRadioMessageListener()
-      // Setting the variable here should hopefully be safe in JavaScript.
-      radioMessageListenerRegistered = true
+    if !radioStateListenerRegistered then
+      radioStateListenerRegistered = true
+      registerRadioStateListener()
 
   override def startRadioPlayback(): Unit =
-    radioService.startPlayback().onComplete: res =>
-      updateRadioPlaybackEnabledState(res, playbackEnabled = true)
+    handleCommandResult(radioService.startPlayback())
 
   override def stopRadioPlayback(): Unit =
-    radioService.stopPlayback().onComplete: res =>
-      updateRadioPlaybackEnabledState(res, playbackEnabled = false)
+    handleCommandResult(radioService.stopPlayback())
 
   override def changeRadioSource(sourceID: String): Unit =
     showRadioSourceSelection(visible = false)
-    radioService.changeCurrentSource(sourceID).onComplete:
-      case Success(_) => radioCurrentSourceIDVar.set(Some(sourceID))
-      case Failure(exception) => radioPlaybackStateErrorVar.set(Some(exception))
+    handleCommandResult(radioService.changeCurrentSource(sourceID))
 
   override def showRadioSourceSelection(visible: Boolean): Unit =
     showRadioSourceSelectionVar set visible
@@ -143,78 +105,81 @@ class DefaultUIModel(radioService: RadioService) extends UIModel:
     radioSourcesSortModeVar set mode
 
   override def shutdown(): Unit =
-    radioPlaybackStateErrorVar set Some(new IllegalStateException("Server is no longer available."))
+    radioPlaybackStateVar set Some(Failure(new IllegalStateException("Server is no longer available.")))
     radioService.shutdown()
 
   /**
-   * Changes the radio playback enabled state to the given value. This function
-   * is called when the user has started or stopped playback.
+   * Handles the result of a command sent to the server. On success, the
+   * corresponding state update is delivered via the WebSocket connection, so
+   * no local state reconstruction is needed. A failure is recorded in the
+   * playback state signal.
    *
-   * @param triedResult     the outcome of the change operation
-   * @param playbackEnabled the new playback enabled state
+   * @param result the future with the outcome of the command
    */
-  private def updateRadioPlaybackEnabledState(triedResult: Try[Unit], playbackEnabled: Boolean): Unit =
-    triedResult match
-      case Success(_) =>
-        radioPlaybackEnabledVar set playbackEnabled
-      case Failure(exception) =>
-        radioPlaybackStateErrorVar set Some(exception)
+  private def handleCommandResult(result: Future[Unit]): Unit =
+    result.onComplete:
+      case Failure(exception) => radioPlaybackStateVar set Some(Failure(exception))
+      case Success(_) => ()
 
   /**
-   * Registers the listener for radio messages. The registration yields a
-   * ''Future'' that completes when the underlying web socket connection is no
+   * Registers the listener for playback state updates. The registration yields
+   * a [[Future]] that completes when the underlying WebSocket connection is no
    * longer available. This function registers a completion function that
    * evaluates the result the connection future was completed with.
    */
-  private def registerRadioMessageListener(): Unit =
-    val futRegistration = radioService.registerEventListener(handleRadioMessage)
-    futRegistration onComplete radioMessageConnectionCompleted
+  private def registerRadioStateListener(): Unit =
+    val futRegistration = radioService.registerStateUpdateListener(handlePlaybackStateUpdate)
+    futRegistration onComplete radioStateConnectionCompleted
 
   /**
-   * The function to handle [[RadioModel.RadioMessage]]s received from the
-   * server. Depending on the message, the radio state is updated accordingly.
+   * The function to handle [[RadioModel.RadioPlaybackStatusUpdate]] messages
+   * received from the server. The playback state signal is updated directly
+   * from the information contained in the message.
    *
-   * @param message the radio message from the server
+   * @param update the playback state update from the server
    */
-  private def handleRadioMessage(message: RadioModel.RadioMessage): Unit =
-    message.radioMessageTypeOption.foreach:
-      case RadioModel.RadioMessageType.SourceSelected =>
-        radioCurrentSourceIDVar.set(Some(message.payload))
-        radioReplacementSourceIDVar.set(None)
-      case RadioModel.RadioMessageType.SourceChanged =>
-        radioPlaybackEnabledVar.set(true)
-      case RadioModel.RadioMessageType.ReplacementStart =>
-        radioReplacementSourceIDVar.set(Some(message.payload))
-      case RadioModel.RadioMessageType.ReplacementEnd =>
-        radioReplacementSourceIDVar.set(None)
-      case RadioModel.RadioMessageType.TitleInfo =>
-        radioTitleInfoVar.set(message.payload)
-      case RadioModel.RadioMessageType.PlaybackStopped =>
-        radioPlaybackEnabledVar.set(false)
+  private def handlePlaybackStateUpdate(update: RadioModel.RadioPlaybackStatusUpdate): Unit =
+    radioPlaybackStateVar.set(Some(Success(update)))
 
   /**
-   * A function that is called when the web socket connection for the radio
-   * events is closed.
+   * A function that is called when the WebSocket connection for playback state
+   * updates is closed.
    *
    * @param result the value of the completed future
    */
-  private def radioMessageConnectionCompleted(result: Try[Unit]): Unit =
+  private def radioStateConnectionCompleted(result: Try[Unit]): Unit =
     result match
       case Failure(exception) =>
-        radioPlaybackStateErrorVar set Some(exception)
+        radioPlaybackStateVar.set(Some(Failure(exception)))
       case _ =>
-        println("Radio message connection closed. Trying to reestablish it.")
-        registerRadioMessageListener()
+        println("Radio playback state connection closed. Trying to reestablish it.")
+        registerRadioStateListener()
 
   /**
-   * Returns a [[Signal]] that maps the ID of the radio source in the given
-   * [[Var]] to the referenced radio source. If the ID cannot be resolved, the
-   * signal reports a dummy radio source.
+   * Converts a playback state update from the server to the [[UIModel.RadioPlaybackState]]
+   * displayed by the UI, resolving the contained source IDs to radio sources.
    *
-   * @param idVar the Var with the optional radio source ID
-   * @return a signal with the optional resolved radio source
+   * @param state     the playback state update
+   * @param sourceMap the map of available radio sources by ID
+   * @return the corresponding UI playback state
    */
-  private def radioSourceFromIDSignal(idVar: Var[Option[String]]): Signal[Option[RadioModel.RadioSource]] =
-    idVar.signal.combineWith(radioSourcesMapSignal).map: (optID, sourceMap) =>
-      optID.map: id =>
-        sourceMap.getOrElse(id, RadioModel.UnknownRadioSource)
+  private def toRadioPlaybackState(state: RadioModel.RadioPlaybackStatusUpdate,
+                                   sourceMap: Map[String, RadioModel.RadioSource]): UIModel.RadioPlaybackState =
+    UIModel.RadioPlaybackState(
+      currentSource = state.currentSourceId.map(resolveRadioSource(_, sourceMap)),
+      replacementSource = state.replacementSourceId.map(resolveRadioSource(_, sourceMap)),
+      playbackEnabled = state.playbackActive,
+      titleInfo = state.titleInfo.getOrElse("")
+    )
+
+  /**
+   * Resolves the ID of a radio source to the corresponding [[RadioModel.RadioSource]].
+   * If the ID cannot be resolved, a dummy radio source is returned.
+   *
+   * @param id        the radio source ID
+   * @param sourceMap the map of available radio sources by ID
+   * @return the resolved radio source
+   */
+  private def resolveRadioSource(id: String,
+                                 sourceMap: Map[String, RadioModel.RadioSource]): RadioModel.RadioSource =
+    sourceMap.getOrElse(id, RadioModel.UnknownRadioSource)

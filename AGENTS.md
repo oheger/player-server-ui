@@ -21,9 +21,9 @@
 - Entry point: `src/main/scala/com/github/oheger/playerserverui/PlayerServerUi.scala` renders `Main.appElement()` into `#app` and triggers initial refresh.
 - `Main.scala`: Laminar view/components and DOM wiring; reads state from `UIModel` signals.
 - `UIModel.scala`: UI contract (Airstream signals + actions) and shared signal/sort helpers.
-- `DefaultUIModel.scala`: production model; loads/updates state via `RadioService`, tracks current/replacement source, playback, title, source sort mode, and websocket radio events.
-- `service/RadioService.scala`: STTP `FetchBackend` REST/WebSocket client for Player Server (`/api/radio/*`, websocket `/api/radio/events`), JSON decoding via zio-json.
-- `model/RadioModel.scala`: API DTOs + JSON decoders (including websocket `RadioMessage`).
+- `DefaultUIModel.scala`: production model; loads radio sources and playback state via `RadioService`, tracks current/replacement source, playback, title, source sort mode, and websocket playback state updates.
+- `service/RadioService.scala`: STTP `FetchBackend` REST/WebSocket client for Player Server (`/api/radio/*`, websocket `/api/radio/state-changes`), JSON decoding via zio-json.
+- `model/RadioModel.scala`: API DTOs + JSON decoders (including websocket `RadioPlaybackStatusUpdate`).
 - `DummyUIModel.scala`: static dummy model for UI/layout work without a backend.
 - UI shell/assets: `index.html`, `style.css`, `main.js`, `public/`.
 
