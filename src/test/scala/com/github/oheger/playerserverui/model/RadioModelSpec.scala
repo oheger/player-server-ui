@@ -24,24 +24,43 @@ import zio.json.*
 /**
   * Test class for some of the functionality provided by [[RadioModel]].
   */
-class RadioModelSpec extends AnyFlatSpec with Matchers with EitherValues:
-  "RadioMessage" should "return a supported radio message type" in :
-    RadioModel.RadioMessageType.values foreach : messageType =>
-      val messagePayload =
-        s"""
-           |{
-           |  "messageType": "$messageType",
-           |  "payload": "test payload"
-           |}""".stripMargin
+class RadioModelSpec extends AnyFlatSpec, Matchers, EitherValues:
+  "RadioPlaybackStatusUpdate" should "decode a JSON object with all properties set" in :
+    val json =
+      """
+        |{
+        |  "currentSourceId": "source1",
+        |  "replacementSourceId": "source2",
+        |  "playbackActive": true,
+        |  "titleInfo": "some title"
+        |}""".stripMargin
 
-      messagePayload.fromJson[RadioModel.RadioMessage] match
-        case Left(error) =>
-          fail("JSON conversion failed with message: " + error)
-        case Right(message) =>
-          message should be(RadioModel.RadioMessage(messageType.toString, "test payload"))
-          message.radioMessageTypeOption should be(Some(messageType))
+    json.fromJson[RadioModel.RadioPlaybackStatusUpdate] should be(Right(
+      RadioModel.RadioPlaybackStatusUpdate(Some("source1"), Some("source2"), playbackActive = true,
+        Some("some title"))
+    ))
 
-  it should "return None for an unsupported radio message type" in :
-    val message = RadioModel.RadioMessage("unknownType", "somePayload")
+  it should "decode null values for optional properties as None" in :
+    val json =
+      """
+        |{
+        |  "currentSourceId": null,
+        |  "replacementSourceId": null,
+        |  "playbackActive": false,
+        |  "titleInfo": null
+        |}""".stripMargin
 
-    message.radioMessageTypeOption shouldBe empty
+    json.fromJson[RadioModel.RadioPlaybackStatusUpdate] should be(Right(
+      RadioModel.RadioPlaybackStatusUpdate(None, None, playbackActive = false, None)
+    ))
+
+  it should "fail to decode JSON without the playbackActive property" in :
+    val json =
+      """
+        |{
+        |  "currentSourceId": "source1",
+        |  "replacementSourceId": null,
+        |  "titleInfo": null
+        |}""".stripMargin
+
+    json.fromJson[RadioModel.RadioPlaybackStatusUpdate].isLeft shouldBe true

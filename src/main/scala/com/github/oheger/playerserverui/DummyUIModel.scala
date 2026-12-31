@@ -18,7 +18,6 @@ package com.github.oheger.playerserverui
 
 import com.github.oheger.playerserverui.UIModel.RadioSourcesSortMode.Ranking
 import com.github.oheger.playerserverui.model.RadioModel
-import com.github.oheger.playerserverui.service.RadioService
 import com.raquo.airstream.core.Signal
 import com.raquo.airstream.state.Val
 
@@ -44,21 +43,21 @@ object DummyUIModel extends UIModel:
   )
 
   /**
-   * An object defining the state of the current radio source as reported by 
-   * the radio service.
+   * An object defining a playback state update as reported by the player
+   * server.
    */
-  final val CurrentSource = RadioService.CurrentSourceState(
-    Some(DummyRadioSources.sources(4).id),
-    None,
-    playbackEnabled = true,
-    None
+  final val TestPlaybackStatusUpdate = RadioModel.RadioPlaybackStatusUpdate(
+    currentSourceId = Some(DummyRadioSources.sources(4).id),
+    replacementSourceId = None,
+    playbackActive = true,
+    titleInfo = None
   )
 
   /** An object defining test data for the radio playback state. */
   final val TestRadioPlaybackState = UIModel.RadioPlaybackState(
     currentSource = Some(DummyRadioSources.sources(4)),
     replacementSource = None,
-    playbackEnabled = CurrentSource.playbackEnabled,
+    playbackEnabled = TestPlaybackStatusUpdate.playbackActive,
     titleInfo = ""
   )
 

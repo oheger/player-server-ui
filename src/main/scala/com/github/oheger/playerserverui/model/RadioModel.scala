@@ -18,22 +18,12 @@ package com.github.oheger.playerserverui.model
 
 import zio.json.{DeriveJsonDecoder, JsonDecoder}
 
-import scala.util.Try
-
 /**
  * A module defining classes to represent the data model of the player server
  * related to radio playback. Based on these classes, requests against the
  * server can be executed, and the payload of the responses can be interpreted.
  */
 object RadioModel:
-  /**
-   * A data class representing the current playback status of the radio
-   * player.
-   *
-   * @param enabled a flag whether playback is currently enabled
-   */
-  final case class PlaybackStatus(enabled: Boolean)
-
   /**
    * A data class representing a radio source.
    *
@@ -59,54 +49,26 @@ object RadioModel:
   final case class RadioSources(sources: List[RadioSource])
 
   /**
-   * A data class representing the status of the radio source. It contains the
-   * IDs of the currently selected source and a replacement source if defined.
-   * If available, information about the current title is included as well.
+   * A data class defining messages about updates of the radio playback state.
+   * The server sends messages of this type via the _/radio/state-changes_
+   * WebSocket connection whenever the playback state changes, and immediately
+   * after registration with the current state.
    *
    * @param currentSourceId     the optional ID of the selected radio source
    * @param replacementSourceId the optional ID of the replacement source
-   * @param titleInfo           an optional string for the currently played 
+   * @param playbackActive      flag whether playback is currently active
+   * @param titleInfo           optional information about the currently played
    *                            title
    */
-  final case class RadioSourceStatus(currentSourceId: Option[String],
-                                     replacementSourceId: Option[String],
-                                     titleInfo: Option[String])
+  final case class RadioPlaybackStatusUpdate(currentSourceId: Option[String],
+                                             replacementSourceId: Option[String],
+                                             playbackActive: Boolean,
+                                             titleInfo: Option[String])
 
-  /**
-   * A data class defining messages sent from the server via a web socket
-   * connection to represent radio events.
-   *
-   * Via this mechanism, the client can react on certain changes of the radio
-   * playback state.
-   *
-   * @param messageType the type of the message as a string constant
-   * @param payload     the payload of this message
-   */
-  final case class RadioMessage(messageType: String,
-                                payload: String):
-    /**
-     * Returns an ''Option'' with the [[RadioMessageType]] that corresponds to
-     * this message. If the message has a supported type, the resulting
-     * ''Option'' is defined and can be evaluated; otherwise, it is ''None''.
-     *
-     * @return an ''Option'' with the [[RadioMessageType]] of this message
-     */
-    def radioMessageTypeOption: Option[RadioMessageType] =
-      Try:
-        RadioMessageType.valueOf(messageType)
-      .toOption
-
-  /**
-   * An enumeration class that defines the different types of radio messages.
-   */
-  enum RadioMessageType:
-    case SourceChanged, SourceSelected, ReplacementStart, ReplacementEnd, TitleInfo, PlaybackStopped
-
-  implicit val playbackStatusDecoder: JsonDecoder[PlaybackStatus] = DeriveJsonDecoder.gen[PlaybackStatus]
-  implicit val radioSourceDecoder: JsonDecoder[RadioSource] = DeriveJsonDecoder.gen[RadioSource]
-  implicit val radioSourcesDecoder: JsonDecoder[RadioSources] = DeriveJsonDecoder.gen[RadioSources]
-  implicit val radioSourceStatusDecoder: JsonDecoder[RadioSourceStatus] = DeriveJsonDecoder.gen[RadioSourceStatus]
-  implicit val radioMessageDecoder: JsonDecoder[RadioMessage] = DeriveJsonDecoder.gen[RadioMessage]
+  given radioSourceDecoder: JsonDecoder[RadioSource] = DeriveJsonDecoder.gen[RadioSource]
+  given radioSourcesDecoder: JsonDecoder[RadioSources] = DeriveJsonDecoder.gen[RadioSources]
+  given radioPlaybackStatusUpdateDecoder: JsonDecoder[RadioPlaybackStatusUpdate] =
+    DeriveJsonDecoder.gen[RadioPlaybackStatusUpdate]
 
   /**
    * Constant for an unknown radio source. This constant is used when a radio

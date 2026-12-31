@@ -31,7 +31,7 @@ object UIModel:
    * @param currentSource     the currently selected radio source if any
    * @param replacementSource the replacement source if any
    * @param playbackEnabled   a flag whether playback is currently enabled
-   * @param titleInfo         a string with current tile information (empty if
+   * @param titleInfo         a string with current title information (empty if
    *                          not available)
    */
   final case class RadioPlaybackState(currentSource: Option[RadioModel.RadioSource],
@@ -202,8 +202,8 @@ trait UIModel:
   def initRadioSources(): Unit
 
   /**
-   * Loads the state for the radio playback from the server. This causes the
-   * signal for this state to be updated.
+   * Registers for playback state updates from the server. This causes the
+   * signal for this state to be updated whenever the playback state changes.
    */
   def initRadioPlaybackState(): Unit
 
